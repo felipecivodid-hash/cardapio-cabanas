@@ -160,22 +160,31 @@ function drawCart(){
  (ks.length?ks.map(k=>{const it=all[k];return `<div class="row"><img src="${SRC(it)}" alt=""><div><b>${esc(it.n)}</b><br><small style="color:var(--mut)">${brl(it.p)} cada</small></div>
  <div class="qty"><button onclick="chg(${k},-1)">−</button><span>${cart[k]}</span><button onclick="chg(${k},1)">+</button></div>
  <b>${brl(it.p*cart[k])}</b></div>`}).join("")+
- `<div class="frm"><b>Como deseja receber?</b><label class="opt"><input type="radio" name="md" value="retirada" ${md==="retirada"?"checked":""} onchange="setMd(this.value)"> Retirar no balcão</label><label class="opt"><input type="radio" name="md" value="entrega" ${md==="entrega"?"checked":""} onchange="setMd(this.value)"> Entrega</label><div id="addrBox" style="display:${md==="entrega"?"block":"none"}"><textarea id="addr" placeholder="Endereço: rua, número, bairro e ponto de referência" oninput="addr=this.value">${esc(addr)}</textarea></div><b>Forma de pagamento</b><label class="opt"><input type="radio" name="pg" value="Dinheiro" ${pay==="Dinheiro"?"checked":""} onchange="pay=this.value"> 💵 Dinheiro</label><label class="opt"><input type="radio" name="pg" value="Cartão" ${pay==="Cartão"?"checked":""} onchange="pay=this.value"> 💳 Cartão</label><label class="opt"><input type="radio" name="pg" value="Pix" ${pay==="Pix"?"checked":""} onchange="pay=this.value"> 📱 Pix</label><b>Observação</b><textarea id="obs" placeholder="Ex.: sem cebola, troco para R$ 50..." oninput="obs=this.value">${esc(obs)}</textarea><div id="err" class="err"></div></div><div class="tot"><span>Total</span><span>${brl(t)}</span></div><button class="cta wa" onclick="finish()">Finalizar pedido no WhatsApp</button>`
+ `<div class="frm"><b>Como deseja receber?</b><label class="opt"><input type="radio" name="md" value="retirada" ${md==="retirada"?"checked":""} onchange="setMd(this.value)"> Retirar no balcão</label><label class="opt"><input type="radio" name="md" value="entrega" ${md==="entrega"?"checked":""} onchange="setMd(this.value)"> Entrega</label><div id="addrBox" style="display:${md==="entrega"?"block":"none"}"><textarea id="addr" placeholder="Endereço: rua, número, bairro e ponto de referência" oninput="addr=this.value">${esc(addr)}</textarea></div><b>Forma de pagamento</b><label class="opt"><input type="radio" name="pg" value="Dinheiro" ${pay==="Dinheiro"?"checked":""} onchange="pay=this.value"> 💵 Dinheiro</label><label class="opt"><input type="radio" name="pg" value="Cartão" ${pay==="Cartão"?"checked":""} onchange="pay=this.value"> 💳 Cartão</label><label class="opt"><input type="radio" name="pg" value="Pix" ${pay==="Pix"?"checked":""} onchange="pay=this.value"> 📱 Pix</label><b>Observação</b><textarea id="obs" placeholder="Ex.: sem cebola, troco para R$ 50..." oninput="obs=this.value">${esc(obs)}</textarea><div id="err" class="err"></div></div><div class="tot"><span>Total</span><span>${brl(t)}</span></div><button id="fin" class="cta wa" onclick="finish()">Finalizar pedido no WhatsApp</button>`
  :`<div class="empty">Seu carrinho está vazio.</div>`);
 }
-function finish(){
+async function finish(){
  const ks=Object.keys(cart);if(!ks.length)return;
- let m="Olá, tudo bem?\nGostaria de fazer o seguinte pedido:\n\n";
- ks.forEach(k=>{m+=`• ${cart[k]}x ${all[k].n} – ${brl(all[k].p*cart[k])}\n`});
- m+=`\nTotal: ${brl(upd())}`;
  if(md==="entrega"&&!addr.trim()){$("err").textContent="Informe o endereço de entrega.";$("addr").focus();return}
  if(!pay){$("err").textContent="Escolha a forma de pagamento.";return}
+ if(!fromDB||ks.some(k=>+k<0)){$("err").textContent="Cardápio indisponível no momento. Atualize a página e tente de novo.";return}
+ const bt=$("fin");bt.disabled=true;bt.textContent="Enviando pedido…";
+ let d;
+ try{
+  const r=await fetch(SB_URL+"/rest/v1/rpc/criar_pedido",{method:"POST",headers:{...SBH,"Content-Type":"application/json"},body:JSON.stringify({p_itens:ks.map(k=>({id:+k,q:cart[k]})),p_tipo:md,p_endereco:md==="entrega"?addr.trim():"",p_pagamento:pay,p_obs:obs.trim()})});
+  if(!r.ok){let e="";try{e=(await r.json()).message||""}catch(_){}throw new Error(e)}
+  d=await r.json()
+ }catch(e){bt.disabled=false;bt.textContent="Finalizar pedido no WhatsApp";$("err").textContent=(e.message&&e.message.length<120)?e.message:"Não foi possível enviar o pedido. Tente novamente.";return}
+ let m="Olá, tudo bem?\nGostaria de fazer o seguinte pedido (nº "+d.id+"):\n\n";
+ d.itens.forEach(x=>{m+=`• ${x.q}x ${x.nome} – ${brl(x.preco*x.q)}\n`});
+ m+=`\nTotal: ${brl(Number(d.total))}`;
  m+=`\n\nTipo: ${md==="entrega"?"Entrega":"Retirada no balcão"}`;
  if(md==="entrega")m+=`\nEndereço: ${addr.trim()}`;
  m+=`\nPagamento: ${pay}`;
  if(obs.trim())m+=`\nObservação: ${obs.trim()}`;
+ cart={};upd();
  const url="https://wa.me/"+WHATS+"?text="+encodeURIComponent(m);
- $("shCart").innerHTML=`<button class="x" onclick="closeOv('ovCart')" aria-label="Fechar">×</button><h3>Confirme seu pedido</h3><textarea id="msg" readonly style="width:100%;height:200px;border:1px solid var(--bd);border-radius:10px;padding:10px;background:var(--bg);color:var(--tx);font:inherit;margin:8px 0">${esc(m)}</textarea><a class="cta wa" style="display:block;text-align:center;text-decoration:none" href="${url}" target="_blank" rel="noopener">Abrir WhatsApp</a><button class="cta" onclick="copyMsg()" id="cp">Copiar mensagem</button><div class="desc">Se o WhatsApp não abrir, copie a mensagem e envie para (37) 99912-0586.</div>`;
+ $("shCart").innerHTML=`<button class="x" onclick="closeOv('ovCart')" aria-label="Fechar">×</button><h3>Pedido nº ${d.id} registrado ✓</h3><div class="desc">Agora é só enviar a mensagem para o restaurante pelo WhatsApp.</div><textarea id="msg" readonly style="width:100%;height:200px;border:1px solid var(--bd);border-radius:10px;padding:10px;background:var(--bg);color:var(--tx);font:inherit;margin:8px 0">${esc(m)}</textarea><a class="cta wa" style="display:block;text-align:center;text-decoration:none" href="${url}" target="_blank" rel="noopener">Abrir WhatsApp</a><button class="cta" onclick="copyMsg()" id="cp">Copiar mensagem</button><div class="desc">Se o WhatsApp não abrir, copie a mensagem e envie para (37) 99912-0586.</div>`;
  window.copyMsg=async()=>{const t=$("msg");try{await navigator.clipboard.writeText(t.value)}catch(e){t.select();try{document.execCommand("copy")}catch(_){}}$("cp").textContent="Mensagem copiada ✓"};
 }
 $("cartBtn").onclick=()=>{drawCart();$("ovCart").classList.add("show")};
@@ -228,9 +237,17 @@ function admOut(){sess=null;try{sessionStorage.removeItem("cabanas_sess")}catch(
 function twoTap(b,txt,fn){if(!b.dataset.c){b.dataset.c=1;const o=b.textContent;b.textContent=txt;setTimeout(()=>{if(b.isConnected){delete b.dataset.c;b.textContent=o}},3000);return}fn()}
 function admList(msg=""){
  $("shAdm").innerHTML=`<button class="x" onclick="closeAdm()" aria-label="Fechar">×</button><h3>⚙️ Gerenciar cardápio</h3><div class="ok">${esc(msg)}</div>`+
- (fromDB?`<button class="cta" onclick="admEdit(0)">+ Novo produto</button>`+MENU.map(c=>`<h4 style="margin:16px 0 4px">${esc(c.cat)}</h4>`+c.items.map(it=>`<div class="row"><img src="${SRC(it)}" alt=""><div><b>${esc(it.n)}</b><br><small style="color:var(--mut)">${it.off?"Esgotado · ":""}${brl(it.p)}</small></div><button class="sm" onclick="admEdit(${it.id})">Editar</button><button class="sm" onclick="admOff(${it.id})">${it.off?"Ativar":"Esgotar"}</button><button class="sm dg" onclick="admDel(${it.id},this)">Excluir</button></div>`).join("")).join("")+`<button class="sm dg" style="margin-top:18px" onclick="twoTap(this,'Apagar tudo e reimportar?',()=>admImport(this))">Reimportar cardápio original</button>`
+ (fromDB?`<button class="cta" onclick="admEdit(0)">+ Novo produto</button><button class="cta" style="background:var(--mut)" onclick="admPedidos()">📋 Ver pedidos</button>`+MENU.map(c=>`<h4 style="margin:16px 0 4px">${esc(c.cat)}</h4>`+c.items.map(it=>`<div class="row"><img src="${SRC(it)}" alt=""><div><b>${esc(it.n)}</b><br><small style="color:var(--mut)">${it.off?"Esgotado · ":""}${brl(it.p)}</small></div><button class="sm" onclick="admEdit(${it.id})">Editar</button><button class="sm" onclick="admOff(${it.id})">${it.off?"Ativar":"Esgotar"}</button><button class="sm dg" onclick="admDel(${it.id},this)">Excluir</button></div>`).join("")).join("")+`<button class="sm dg" style="margin-top:18px" onclick="twoTap(this,'Apagar tudo e reimportar?',()=>admImport(this))">Reimportar cardápio original</button>`
  :`<div style="margin:10px 0">O banco ainda está vazio. Importe o cardápio atual para começar a editar.</div><button class="cta" onclick="admImport(this)">Importar cardápio original</button>`)+
  `<button class="sm" style="margin:14px 0 0 8px" onclick="admOut()">Sair</button>`}
+async function admPedidos(msg=""){
+ const top=`<button class="x" onclick="closeAdm()" aria-label="Fechar">×</button><h3>📋 Pedidos recentes</h3><div class="ok">${esc(msg)}</div><button class="sm" onclick="admList()">← Voltar ao cardápio</button>`;
+ $("shAdm").innerHTML=top+'<div class="empty">Carregando…</div>';
+ try{
+  const rows=await api("GET","pedidos?select=*&order=id.desc&limit=40",undefined,true);
+  $("shAdm").innerHTML=top+(rows.length?rows.map(p=>`<div class="rvc"><b>Pedido nº ${p.id}</b> <span class="bd">${esc(p.status)}</span><br><small style="color:var(--mut)">${new Date(p.criado_em).toLocaleString("pt-BR")} · ${p.tipo==="entrega"?"Entrega":"Retirada"} · ${esc(p.pagamento)}</small><div class="tx">${p.itens.map(i=>i.q+"x "+esc(i.nome)).join("\n")}</div>${p.endereco?`<div class="tx">📍 ${esc(p.endereco)}</div>`:""}${p.observacao?`<div class="tx">📝 ${esc(p.observacao)}</div>`:""}<b>Total: ${brl(Number(p.total))}</b>${p.status==="novo"?` <button class="sm" onclick="admPedOk(${p.id})">Marcar concluído</button>`:""}</div>`).join(""):'<div class="empty">Nenhum pedido ainda.</div>')
+ }catch(e){admList("Erro ao carregar pedidos: "+String(e.message||e).slice(0,160))}}
+async function admPedOk(id){try{await api("PATCH","pedidos?id=eq."+id,{status:"concluido"});admPedidos("Pedido concluído ✓")}catch(e){admPedidos("Erro: "+String(e.message||e).slice(0,160))}}
 async function admImport(btn){
  const say=t=>{btn.textContent=t};btn.disabled=true;
  try{
