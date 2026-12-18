@@ -281,7 +281,7 @@ async function doLogin(){
 async function doForgot(){
  const u=$("au").value.trim();
  if(!u){admLogin("Digite o usuário (ou e-mail) para receber o link.");return}
- try{await AFN({acao:"recuperar",usuario:u});admLogin("Se esse usuário existir, enviamos um e-mail com o link para criar uma nova senha. Olhe também a caixa de spam.",true)}catch(e){admLogin("Não foi possível enviar agora. Tente novamente.")}}
+ try{const r=await AFN({acao:"recuperar",usuario:u}),j=await r.json().catch(()=>({}));if(!r.ok){admLogin(j.erro||"Não foi possível enviar agora. Tente novamente.");return}admLogin("Se esse usuário existir, enviamos um e-mail com o link para criar uma nova senha. Olhe também a caixa de spam.",true)}catch(e){admLogin("Não foi possível enviar agora. Tente novamente.")}}
 function checkSenha(s){if(s.length<10)return"Use pelo menos 10 caracteres.";if(!/[a-zA-Z]/.test(s)||!/\d/.test(s))return"Use letras e números.";return""}
 function senhaForte(){const S=["abcdefghijkmnpqrstuvwxyz","ABCDEFGHJKLMNPQRSTUVWXYZ","23456789","!@#$%&*?"],all=S.join(""),rnd=n=>{const a=new Uint32Array(1);crypto.getRandomValues(a);return a[0]%n};const p=S.map(s=>s[rnd(s.length)]);while(p.length<16)p.push(all[rnd(all.length)]);for(let i=p.length-1;i>0;i--){const j=rnd(i+1);[p[i],p[j]]=[p[j],p[i]]}return p.join("")}
 function forca(id,out){const s=$(id).value;let n=0;if(s.length>=10)n++;if(s.length>=14)n++;if(/[a-z]/.test(s)&&/[A-Z]/.test(s))n++;if(/\d/.test(s))n++;if(/[^a-zA-Z0-9]/.test(s))n++;const o=$(out);if(o)o.textContent=s?"Força da senha: "+(n<=2?"fraca":n<=3?"média":"forte"):""}
